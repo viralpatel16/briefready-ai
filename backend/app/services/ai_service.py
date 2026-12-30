@@ -1,6 +1,8 @@
 import json
 
+import httpx
 import ollama
+
 from pydantic import ValidationError
 
 from app.config import settings
@@ -16,10 +18,14 @@ class AIService:
 
     def __init__(self):
 
-        self.client = ollama.Client(
-            host=settings.ollama_host,
-            timeout=settings.model_timeout
-        )
+        self.client = None
+
+        if settings.ai_provider == "ollama":
+
+            self.client = ollama.Client(
+                host=settings.ollama_host,
+                timeout=settings.model_timeout
+            )
 
         self.warnings = []
         self.attempt_count = 0
@@ -51,15 +57,8 @@ class AIService:
 
         if attempt > 0:
 
-            context_size = max(
-                context_size,
-                8192
-            )
-
-            max_output = max(
-                max_output,
-                3000
-            )
+            context_size = max(context_size, 8192)
+            max_output = max(max_output, 3000)
 
         return {
             "temperature": 0.1,
@@ -67,13 +66,73 @@ class AIService:
             "num_predict": max_output
         }
 
-    def extract_requirements(
-        self,
-        request_text: str
-    ) -> ExtractionResult:
+    @staticmethod
+    def get_groq_schema() -> dict:
 
-        self.warnings = []
-        self.attempt_count = 0
+        schema = Requirement.model_json_schema()
+
+        def normalize(value):
+
+            if isinstance(value, list):
+                return [
+                    normalize(item)
+                    for item in value
+                ]
+
+            if not isinstance(value, dict):
+                return value
+
+            result = {}
+
+            for key, item in value.items():
+
+                if key in (
+                    "default",
+                    "title",
+                    "minLength",
+                    "maxLength"
+                ):
+                    continue
+
+                if key == "properties":
+
+                    result[key] = {
+                        name: normalize(field)
+                        for name, field in item.items()
+                    }
+
+                else:
+
+                    result[key] = normalize(item)
+
+            if result.get("type") == "object":
+
+                result["additionalProperties"] = False
+
+                result["required"] = list(
+                    result.get("properties", {}).keys()
+                )
+
+            return result
+
+        return {
+            "type": "object",
+            "properties": {
+                "requirements": {
+                    "type": "array",
+                    "items": normalize(schema)
+                }
+            },
+            "required": ["requirements"],
+            "additionalProperties": False
+        }
+
+    def request_ollama(
+        self,
+        messages: list,
+        request_text: str,
+        attempt: int
+    ) -> str:
 
         schema = ExtractionResult.model_json_schema()
 
@@ -83,6 +142,150 @@ class AIService:
             requirement_schema["properties"].keys()
         )
 
+        try:
+
+            response = self.client.chat(
+                model=settings.ollama_model,
+                messages=messages,
+                format=schema,
+                stream=False,
+                think=False,
+                options=self.get_model_options(
+                    request_text,
+                    attempt
+                )
+            )
+
+            return response.message.content or ""
+
+        except Exception as exc:
+
+            raise AIServiceError(
+                "Unable to communicate with Ollama."
+            ) from exc
+
+    def request_groq(
+        self,
+        messages: list,
+        request_text: str,
+        attempt: int
+    ) -> str:
+
+        api_key = settings.groq_api_key.get_secret_value()
+
+        if not api_key.strip():
+
+            raise AIServiceError(
+                "Groq API key is not configured."
+            )
+
+        max_tokens = self.get_model_options(
+            request_text,
+            attempt
+        )["num_predict"]
+
+        payload = {
+            "model": settings.groq_model,
+            "messages": messages,
+            "temperature": 0.1,
+            "reasoning_effort": "low",
+            "stream": False,
+
+            "max_completion_tokens": max(
+                max_tokens,
+                3000
+            ),
+
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "briefready_extraction",
+                    "strict": True,
+                    "schema": self.get_groq_schema()
+                }
+            }
+        }
+
+        try:
+
+            response = httpx.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json"
+                },
+
+                json=payload,
+                timeout=settings.groq_timeout
+            )
+
+            response.raise_for_status()
+
+            data = response.json()
+
+            content = data["choices"][0]["message"]["content"]
+
+            if not isinstance(content, str):
+
+                raise AIServiceError(
+                    "Groq returned an empty or invalid response."
+                )
+
+            return content
+
+        except httpx.TimeoutException as exc:
+
+            raise AIServiceError(
+                "Groq response timed out."
+            ) from exc
+
+        except httpx.HTTPStatusError as exc:
+
+            status_code = exc.response.status_code
+
+            if status_code == 429:
+
+                message = "Groq API rate limit reached."
+
+            elif status_code in (401, 403):
+
+                message = "Groq API authentication failed."
+
+            else:
+
+                message = (
+                    f"Groq API request failed. "
+                    f"HTTP status: {status_code}"
+                )
+
+            raise AIServiceError(message) from exc
+
+        except httpx.RequestError as exc:
+
+            raise AIServiceError(
+                "Unable to connect to Groq."
+            ) from exc
+
+        except (
+            ValueError,
+            KeyError,
+            IndexError,
+            TypeError
+        ) as exc:
+
+            raise AIServiceError(
+                "Groq returned an unexpected response."
+            ) from exc
+
+    def extract_requirements(
+        self,
+        request_text: str
+    ) -> ExtractionResult:
+
+        self.warnings = []
+        self.attempt_count = 0
+
         base_messages = [
             {
                 "role": "system",
@@ -90,9 +293,10 @@ class AIService:
             },
             {
                 "role": "user",
-                "content": json.dumps({
-                    "project_request": request_text
-                }, ensure_ascii=False)
+                "content": json.dumps(
+                    {"project_request": request_text},
+                    ensure_ascii=False
+                )
             }
         ]
 
@@ -114,29 +318,25 @@ class AIService:
                     )
                 })
 
-            try:
+            # Select the configured AI provider
 
-                response = self.client.chat(
-                    model=settings.ollama_model,
-                    messages=messages,
-                    format=schema,
-                    stream=False,
-                    think=False,
-                    options=self.get_model_options(
-                        request_text,
-                        attempt
-                    )
+            if settings.ai_provider == "groq":
+
+                content = self.request_groq(
+                    messages,
+                    request_text,
+                    attempt
                 )
 
-            except Exception as exc:
+            else:
 
-                raise AIServiceError(
-                    "Unable to communicate with Ollama."
-                ) from exc
+                content = self.request_ollama(
+                    messages,
+                    request_text,
+                    attempt
+                )
 
-            content = response.message.content or ""
-
-            # Fast path: the complete AI response is valid.
+            # Complete structured response validation
 
             try:
 
@@ -148,8 +348,7 @@ class AIService:
 
                 pass
 
-            # Partial recovery: avoid another expensive AI call
-            # when usable, source-grounded findings already exist.
+            # Recover structurally valid findings
 
             try:
 
@@ -159,17 +358,17 @@ class AIService:
 
             except AIServiceError:
 
-                # Retry only when the response cannot
-                # be recovered safely.
-
                 if attempt == 0:
                     continue
 
                 raise
 
             grounded_findings = [
+
                 requirement
+
                 for requirement in recovered.requirements
+
                 if (
                     requirement.status in (
                         "Confirmed",
@@ -194,10 +393,8 @@ class AIService:
 
                 return recovered
 
-            # No grounded findings were recovered.
-            # Allow one additional extraction attempt.
-
             if attempt == 0:
+
                 continue
 
             raise AIServiceError(
@@ -241,7 +438,9 @@ class AIService:
 
             try:
 
-                requirement = Requirement.model_validate(item)
+                requirement = Requirement.model_validate(
+                    item
+                )
 
                 valid_requirements.append(requirement)
 

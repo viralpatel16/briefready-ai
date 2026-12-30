@@ -265,8 +265,9 @@ function App() {
               </button>
 
               <p className="small-note">
-                Avoid entering passwords, credentials or
-                confidential client information.
+                In cloud mode, requests are processed by
+                Groq. Do not enter passwords, credentials
+                or confidential client information.
               </p>
 
             </section>
