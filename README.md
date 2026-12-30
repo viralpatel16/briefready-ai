@@ -5,13 +5,27 @@
 ![Python](https://img.shields.io/badge/Python-3.13-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688)
 ![React](https://img.shields.io/badge/React-Frontend-61DAFB)
-![Ollama](https://img.shields.io/badge/Ollama-Qwen3--4B-black)
+![Groq](https://img.shields.io/badge/Groq-GPT--OSS--20B-orange)
+![Ollama](https://img.shields.io/badge/Ollama-Local_AI-black)
+![Docker](https://img.shields.io/badge/Docker-Deployment-blue)
 ![Tests](https://img.shields.io/badge/Tests-57%20Passed-brightgreen)
 
 Developed by **Team ByteDetectives** for the
 **CodeOfDuty Hackathon — Round 2: The Build**.
 
 ---
+
+## Live Demo
+
+| Resource | Link |
+|---|---|
+| Live Application | [Launch BriefReady AI](https://briefready-ai-49o8.onrender.com) |
+| API Documentation | [Swagger UI](https://briefready-ai-49o8.onrender.com/docs) |
+| API Health | [Health Check](https://briefready-ai-49o8.onrender.com/api/health) |
+| Source Code | [GitHub Repository](https://github.com/viralpatel16/briefready-ai) |
+
+> The application uses free cloud hosting. The first request
+> after inactivity may take approximately one minute.
 
 ## Overview
 
@@ -20,73 +34,96 @@ assistant that transforms unstructured client requests into
 clear, structured and evidence-based project briefs.
 
 It helps freelancers, development teams, project managers
-and agencies identify what is confirmed, what is unclear,
-and which decisions still need client clarification before
-development begins.
+and agencies identify confirmed requirements, ambiguous
+instructions and missing project decisions before development.
 
 ## Problem Statement
 
-Clients often provide incomplete, vague or ambiguous
-project requests.
-
-This can lead to:
+Incomplete or vague client requests can lead to:
 
 - Misunderstood requirements
 - Incorrect project estimates
 - Unnecessary development work
 - Scope creep
 - Communication gaps
-- Delayed project delivery
+- Delayed delivery
 
-BriefReady AI addresses these challenges by combining
-AI-based requirement extraction with deterministic
-evidence verification and gap detection.
+BriefReady AI combines AI-powered requirement extraction
+with deterministic verification and human review to help
+reduce these risks.
 
 ## Key Features
 
 - AI-powered requirement extraction
 - Confirmed, Unclear and Missing classifications
-- Original source quotation and evidence highlighting
+- Original source quotations
+- Interactive source evidence highlighting
 - Deterministic evidence verification
-- Controlled evidence recovery for simple feature lists
+- Controlled evidence recovery
 - Unsupported requirement rejection
 - Duplicate requirement detection
-- Vague wording detection
-- Context-aware missing decision detection
+- Ambiguous wording detection
+- Context-aware gap detection
 - Prioritised client clarification questions
-- Editable project brief generation
+- Editable project brief
 - Interactive deliverables checklist
 - Editable client questions
 - Clipboard export
-- Responsive user interface
-- Input validation and error handling
+- Responsive interface
+- Local and cloud AI provider support
+- Public demo rate limiting
 
 ## Product Workflow
 
 1. Paste an original client request.
 2. AI extracts structured project requirements.
 3. Evidence verification checks source quotations.
-4. Gap detection identifies missing project decisions.
-5. Requirements are classified and prioritised.
-6. A structured project brief is generated.
-7. Users review, edit and copy the generated outputs.
+4. Review rules identify unsupported or ambiguous findings.
+5. Gap detection identifies missing project decisions.
+6. Clarification questions are prioritised.
+7. A structured project brief is generated.
+8. Users review, edit and copy the generated outputs.
 
 ## System Architecture
 
 ```mermaid
 flowchart TD
-    A[Client Project Request] --> B[React Frontend]
+    A[Client Request] --> B[React Frontend]
     B --> C[FastAPI Backend]
-    C --> D[AI Extraction Service]
-    D --> E[Ollama Qwen3 4B]
-    E --> F[Structured Requirements]
-    F --> G[Evidence Verification Engine]
-    G --> H[Gap Detection Engine]
-    H --> I[Question Prioritisation]
-    I --> J[Brief Generation Service]
-    J --> K[Interactive Results Interface]
-    K --> L[Human Review and Export]
+    C --> D[AI Provider Selection]
+    D --> E[Groq GPT-OSS 20B - Cloud]
+    D --> F[Ollama Qwen3 4B - Local]
+    E --> G[Structured Requirements]
+    F --> G
+    G --> H[Pydantic Validation]
+    H --> I[Evidence Verification]
+    I --> J[Requirement Review]
+    J --> K[Gap Detection]
+    K --> L[Question Prioritisation]
+    L --> M[Brief Generation]
+    M --> N[Interactive Results]
+    N --> O[Human Review and Export]
 ```
+
+## Deployment Architecture
+
+```mermaid
+flowchart LR
+    A[User Browser] --> B[Render Web Service]
+    B --> C[React Production Build]
+    C --> D[FastAPI REST API]
+    D --> E[Groq Cloud API]
+    E --> D
+    D --> F[Deterministic Verification]
+    F --> C
+```
+
+The public application runs as a Docker-based web service
+on Render. FastAPI serves the React production build
+and REST endpoints from the same public origin.
+
+The Groq API key is configured as a private backend
+environment variable.
 
 ## Technology Stack
 
@@ -97,11 +134,15 @@ flowchart TD
 | Icons | Lucide React |
 | Backend | Python, FastAPI |
 | Data Validation | Pydantic |
-| AI Runtime | Ollama |
-| Language Model | Qwen3 4B |
-| API Communication | REST API |
-| Testing | Pytest |
-| Version Control | Git and GitHub |
+| Cloud AI Provider | Groq |
+| Cloud Model | GPT-OSS 20B |
+| Local AI Provider | Ollama |
+| Local Model | Qwen3 4B |
+| API Communication | REST API, HTTPX |
+| Containerisation | Docker |
+| Cloud Hosting | Render |
+| Testing | Pytest, ESLint |
+| Version Control | Git, GitHub |
 
 ## Project Structure
 
@@ -116,6 +157,7 @@ briefready-ai/
 │   │   ├── config.py
 │   │   └── main.py
 │   ├── tests/
+│   ├── benchmark.py
 │   ├── .env.example
 │   └── requirements.txt
 ├── frontend/
@@ -123,8 +165,8 @@ briefready-ai/
 │   ├── src/
 │   ├── package.json
 │   └── vite.config.js
-├── docs/
-├── assets/
+├── Dockerfile
+├── .dockerignore
 ├── .gitignore
 └── README.md
 ```
@@ -134,23 +176,20 @@ briefready-ai/
 ### Prerequisites
 
 - Python 3.13
-- Node.js 20.20 or a compatible newer version
+- Node.js 20.20 or compatible newer version
 - npm
 - Git
-- Ollama
+- Groq API key for cloud mode
+- Ollama for local mode
 
-### 1. Prepare the AI Model
+### Clone Repository
 
 ```bash
-ollama pull qwen3:4b
+git clone https://github.com/viralpatel16/briefready-ai.git
+cd briefready-ai
 ```
 
-Ensure the Ollama service is running before starting
-the backend.
-
-### 2. Backend Setup
-
-Open PowerShell:
+### Backend Setup
 
 ```powershell
 cd backend
@@ -164,48 +203,74 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Configure the backend `.env` file:
+### Cloud AI Configuration
+
+Configure `backend/.env`:
 
 ```env
 APP_NAME="BriefReady AI"
 APP_VERSION=1.0.0
+
+AI_PROVIDER=groq
+GROQ_API_KEY=YOUR_PRIVATE_API_KEY
+GROQ_MODEL=openai/gpt-oss-20b
+GROQ_TIMEOUT=45
+```
+
+Never commit real API keys.
+
+### Alternative: Local AI Configuration
+
+Install and start Ollama, then download the model:
+
+```bash
+ollama pull qwen3:4b
+```
+
+Configure `backend/.env`:
+
+```env
+AI_PROVIDER=ollama
 OLLAMA_HOST=http://localhost:11434
 OLLAMA_MODEL=qwen3:4b
 MODEL_TIMEOUT=120
 ```
 
-Start the backend server:
+### Start Backend
 
 ```powershell
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
-- Backend: http://127.0.0.1:8000
-- API documentation: http://127.0.0.1:8000/docs
+Backend: http://127.0.0.1:8000
 
-### 3. Frontend Setup
+### Start Frontend
 
 Open another terminal from the project root:
 
 ```powershell
 cd frontend
-
-npm install
-
+npm ci
 npm run dev
 ```
 
-Frontend application:
+Frontend: http://localhost:5173
 
-http://localhost:5173
+### Production Frontend Build
+
+```powershell
+npm run lint
+npm run build
+```
 
 ## API Endpoints
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/` | API welcome |
-| GET | `/api/health` | Backend health check |
-| POST | `/api/analyze` | Analyse client project requests |
+| GET | `/` | Application or local API welcome |
+| GET | `/api/health` | Application health check |
+| POST | `/api/analyze` | Analyse client requests |
+| GET | `/docs` | Interactive API documentation |
 
 ### Example API Request
 
@@ -217,107 +282,168 @@ http://localhost:5173
 
 ### Analysis Output
 
-The API returns:
-
 - Original client request
 - Structured requirements
 - Requirement summary
+- Original evidence
 - Generated project brief
 - Deliverables checklist
 - Prioritised client questions
-- Evidence verification warnings
+- Verification warnings
 
 ## Core Innovations
 
-### 1. Evidence Verification Engine
+### 1. Evidence-First Requirement Analysis
 
-Checks whether extracted source quotations exist
-in the original client request.
+Preserves original source quotations and checks extracted
+evidence against the client request.
 
-Controlled list recovery can repair certain incorrect
-quotations when the corresponding feature is explicitly
-present in the original text.
+Controlled recovery can repair certain quotations from
+explicit feature lists.
 
-### 2. Context-Aware Gap Detection
+### 2. Hybrid Intelligence
 
-Identifies unresolved project decisions such as budget,
-timeline, responsibilities, acceptance criteria and
-applicable project-specific requirements.
+Combines language model extraction with deterministic
+rules for validation, ambiguity detection, requirement
+review and missing decision identification.
 
 ### 3. Human-in-the-Loop Brief Generation
 
-Separates confirmed requirements from uncertainties
-and allows users to edit the generated brief,
-deliverables checklist and client questions before sharing.
+Users can inspect original evidence and edit the generated
+brief, deliverables checklist and clarification questions
+before sharing the final specification.
 
-## Testing
+### 4. Dual AI Provider Architecture
 
-Run the backend test suite:
+Supports local Ollama inference for local development and
+Groq cloud inference for faster public access without
+depending on the developer's laptop.
+
+## Testing and Evaluation
+
+### Automated Backend Tests
 
 ```powershell
 cd backend
-
 .\venv\Scripts\Activate.ps1
-
 python -m pytest tests -v
 ```
-
-Latest recorded backend test results:
 
 | Metric | Result |
 |---|---|
 | Total automated tests | 57 |
 | Passed | 57 |
 | Failed | 0 |
-| Warnings | 1 dependency deprecation warning |
-| Execution time | 1.54 seconds |
 | Automated test pass rate | 100% |
+| Latest execution time | 0.99 seconds |
+| Dependency warnings | 1 non-blocking deprecation warning |
 
 Recorded on 30 December 2026.
 
-Test coverage includes schema validation, API behaviour,
-AI response recovery, evidence verification,
-gap detection, question prioritisation and brief generation.
+The automated test pass rate does not represent overall
+AI extraction accuracy.
 
-The test pass rate does not represent overall AI accuracy.
+### Cloud AI Performance Benchmark
+
+| Test Case | Response Time |
+|---|---:|
+| Website and contact form | 1.53 seconds |
+| Power BI dashboard | 1.14 seconds |
+| Portfolio with exclusions | 1.48 seconds |
+| Vague business request | 1.24 seconds |
+| Average | 1.35 seconds |
+
+All four benchmark requests completed in one AI attempt.
+
+The benchmark was performed using the local backend
+connected to the Groq cloud API. Public application
+latency may vary.
+
+### Same-Request Performance Comparison
+
+| Model | Recorded Response Time |
+|---|---:|
+| Local Ollama Qwen3 4B | 19.98 seconds |
+| Cloud Groq GPT-OSS 20B | 1.82 seconds |
+
+The observed response time reduction was approximately
+90.89% for the same sample request.
+
+Results depend on hardware, network conditions,
+model behaviour and service availability.
+
+### Public Deployment Smoke Test
+
+- Public homepage loaded successfully.
+- Backend health endpoint returned healthy.
+- Sample project analysis completed successfully.
+- Requirement classifications were displayed.
+- Source evidence selection worked.
+- Confirmed requirement filtering worked.
+- Editable project brief was generated.
+- Copy project brief action reported success.
+- Deliverables and clarification questions were displayed.
+- Cloud data processing notice was visible.
+
+## Round 2 Implementation Updates
+
+Compared with the initial planned approach, the implemented
+MVP includes:
+
+- Structured AI response recovery.
+- Deterministic evidence verification and recovery.
+- Requirement review rules.
+- Missing primary deliverable detection.
+- Dual-provider AI architecture.
+- Groq cloud inference for faster analysis.
+- Docker-based public deployment.
+- Backend-side API key management.
+- Basic public demo usage protection.
+- Automated tests and performance benchmarks.
 
 ## Responsible AI
 
-BriefReady AI follows a human-review approach:
-
-- Source evidence is preserved.
+- Original source evidence is preserved.
 - Unsupported quotations are rejected.
-- Unknown decisions are marked as unresolved.
-- Generated outputs remain editable.
+- Ambiguous and missing decisions remain unresolved.
+- Generated outputs are editable.
+- API credentials are kept on the backend.
+- Cloud processing is disclosed to users.
 - Users are advised not to enter confidential information.
-- AI-generated briefs are not treated as final client approval.
+- AI-generated briefs require human review.
+- Generated briefs do not constitute final client approval.
 
 ## Current Limitations
 
 - AI extraction may omit or misclassify requirements.
-- Exact quotation verification is not full semantic verification.
-- Controlled evidence recovery supports only simple lists.
-- Local inference performance depends on available hardware.
-- Users must review generated outputs before sharing.
-- Editing separate output sections does not automatically
-  synchronise every other section.
+- Exact quotation verification does not guarantee full
+  semantic correctness.
+- Some duplicate or overlapping findings may remain.
+- Controlled evidence recovery supports limited patterns.
+- Clarification questions are limited to a prioritised set.
+- Separate editable output sections are not fully synchronised.
+- Free hosting may introduce cold-start delays.
+- Cloud API quotas and availability may affect analysis.
+- Public demo rate limits are process-local and reset
+  after service restarts.
+- Exhaustive production load testing has not been completed.
 
 ## Round 3 Development Roadmap
 
-### Advanced Evidence Verification
+### 1. Advanced Evidence Verification
 
-Improve detection of negation, conditional requirements,
-conflicting instructions and unsupported interpretations.
+Improve semantic grounding, contradiction detection,
+negation handling and conditional requirement analysis.
 
-### Risk-Based Question Prioritisation
+### 2. Risk-Based Question Prioritisation
 
-Rank clarification questions based on project blockers,
-dependencies and potential scope risks.
+Rank clarification questions using project blockers,
+requirement dependencies and potential scope risks.
 
-### Brief Readiness Analyzer
+### 3. Brief Readiness Analyzer
 
-Introduce a transparent requirement completeness assessment
-and support re-analysis after client clarifications.
+Introduce a transparent readiness assessment and enable
+re-analysis after clients provide clarification answers.
 
 ## Team ByteDetectives
 
@@ -330,15 +456,16 @@ and support re-analysis after client clarifications.
 
 ## AI Assistance Disclosure
 
-ChatGPT was used to assist with project planning,
-code generation, debugging, testing guidance and
-documentation preparation.
+ChatGPT assisted with project planning, code generation,
+debugging, testing guidance, deployment configuration
+and documentation preparation.
 
-The development workflow includes local execution,
-implementation review, testing and human decisions.
+The development workflow includes implementation review,
+local execution, testing, deployment and human decisions.
 
-BriefReady AI uses Qwen3 4B through Ollama
-for its local AI-powered requirement analysis.
+BriefReady AI uses GPT-OSS 20B through Groq for public
+cloud-based analysis and supports Qwen3 4B through Ollama
+for local analysis.
 
 ## Hackathon
 
