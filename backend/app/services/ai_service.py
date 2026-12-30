@@ -1,4 +1,3 @@
-
 import json
 
 import ollama
@@ -23,6 +22,50 @@ class AIService:
         )
 
         self.warnings = []
+        self.attempt_count = 0
+
+    @staticmethod
+    def get_model_options(
+        request_text: str,
+        attempt: int = 0
+    ) -> dict:
+
+        request_size = len(
+            request_text.encode("utf-8")
+        )
+
+        if request_size <= 500:
+
+            context_size = 4096
+            max_output = 1800
+
+        elif request_size <= 5000:
+
+            context_size = 8192
+            max_output = 3000
+
+        else:
+
+            context_size = 16384
+            max_output = 4096
+
+        if attempt > 0:
+
+            context_size = max(
+                context_size,
+                8192
+            )
+
+            max_output = max(
+                max_output,
+                3000
+            )
+
+        return {
+            "temperature": 0.1,
+            "num_ctx": context_size,
+            "num_predict": max_output
+        }
 
     def extract_requirements(
         self,
@@ -30,6 +73,7 @@ class AIService:
     ) -> ExtractionResult:
 
         self.warnings = []
+        self.attempt_count = 0
 
         schema = ExtractionResult.model_json_schema()
 
@@ -39,7 +83,7 @@ class AIService:
             requirement_schema["properties"].keys()
         )
 
-        messages = [
+        base_messages = [
             {
                 "role": "system",
                 "content": SYSTEM_PROMPT
@@ -54,6 +98,22 @@ class AIService:
 
         for attempt in range(2):
 
+            self.attempt_count += 1
+
+            messages = list(base_messages)
+
+            if attempt > 0:
+
+                messages.append({
+                    "role": "user",
+                    "content": (
+                        "Return a complete valid JSON response. "
+                        "Use concise descriptions and reasons. "
+                        "Preserve exact source evidence. "
+                        "Missing findings must have null evidence."
+                    )
+                })
+
             try:
 
                 response = self.client.chat(
@@ -62,11 +122,10 @@ class AIService:
                     format=schema,
                     stream=False,
                     think=False,
-                    options={
-                        "temperature": 0.1,
-                        "num_ctx": 8192,
-                        "num_predict": 3000
-                    }
+                    options=self.get_model_options(
+                        request_text,
+                        attempt
+                    )
                 )
 
             except Exception as exc:
@@ -77,54 +136,74 @@ class AIService:
 
             content = response.message.content or ""
 
+            # Fast path: the complete AI response is valid.
+
             try:
 
-                result = ExtractionResult.model_validate_json(
+                return ExtractionResult.model_validate_json(
                     content
                 )
 
-                return result
+            except ValidationError:
 
-            except ValidationError as exc:
+                pass
 
-                # If retry also fails, preserve only structurally
-                # valid findings and reject invalid findings.
-                if attempt == 1:
+            # Partial recovery: avoid another expensive AI call
+            # when usable, source-grounded findings already exist.
 
-                    recovered, warnings = (
-                        self.recover_valid_requirements(content)
+            try:
+
+                recovered, warnings = (
+                    self.recover_valid_requirements(content)
+                )
+
+            except AIServiceError:
+
+                # Retry only when the response cannot
+                # be recovered safely.
+
+                if attempt == 0:
+                    continue
+
+                raise
+
+            grounded_findings = [
+                requirement
+                for requirement in recovered.requirements
+                if (
+                    requirement.status in (
+                        "Confirmed",
+                        "Unclear"
+                    )
+                    and requirement.evidence
+                    and requirement.evidence in request_text
+                )
+            ]
+
+            if grounded_findings:
+
+                self.warnings.extend(warnings)
+
+                if warnings:
+
+                    self.warnings.append(
+                        "Partial AI response recovered without "
+                        "regeneration. Some requirements may "
+                        "need manual review."
                     )
 
-                    self.warnings.extend(warnings)
+                return recovered
 
-                    return recovered
+            # No grounded findings were recovered.
+            # Allow one additional extraction attempt.
 
-                errors = [
-                    {
-                        "field": list(error["loc"]),
-                        "message": error["msg"]
-                    }
-                    for error in exc.errors()
-                ]
+            if attempt == 0:
+                continue
 
-                messages.append({
-                    "role": "assistant",
-                    "content": content
-                })
-
-                messages.append({
-                    "role": "user",
-                    "content": (
-                        "Correct the validation errors below. "
-                        "Return the complete corrected JSON. "
-                        "Never invent source evidence. "
-                        "If a decision is not mentioned at all, "
-                        "classify it as Missing with null evidence. "
-                        "Confirmed and Unclear findings must "
-                        "contain exact original evidence.\n"
-                        + json.dumps(errors)
-                    )
-                })
+            raise AIServiceError(
+                "No reliable source-grounded findings "
+                "were recovered from the AI response."
+            )
 
         raise AIServiceError(
             "Requirement extraction failed."

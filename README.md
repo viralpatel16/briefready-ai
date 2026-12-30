@@ -6,7 +6,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688)
 ![React](https://img.shields.io/badge/React-Frontend-61DAFB)
 ![Ollama](https://img.shields.io/badge/Ollama-Qwen3--4B-black)
-![Tests](https://img.shields.io/badge/Tests-47%20Passed-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-57%20Passed-brightgreen)
 
 Developed by **Team ByteDetectives** for the
 **CodeOfDuty Hackathon — Round 2: The Build**.
@@ -266,11 +266,11 @@ Latest recorded backend test results:
 
 | Metric | Result |
 |---|---|
-| Total automated tests | 47 |
-| Passed | 47 |
+| Total automated tests | 57 |
+| Passed | 57 |
 | Failed | 0 |
 | Warnings | 1 dependency deprecation warning |
-| Execution time | 1.63 seconds |
+| Execution time | 1.54 seconds |
 | Automated test pass rate | 100% |
 
 Recorded on 30 December 2026.
